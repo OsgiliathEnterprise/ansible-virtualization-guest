@@ -1,9 +1,10 @@
 ---
 
-- name: Post-create | ensure all machines are running
+- name: Post-create | ensure configured VM power state
   community.libvirt.virt:
     name: "{{ virtualmachine.name }}"
-    state: running
+    state: "{{ 'running' if (virtualmachine.start | default(true) | bool) else 'shutdown' }}"
+    autostart: "{{ virtualmachine.autostart | default(true) | bool }}"
   loop: "{{ virtualization_guest_boxes }}"
   loop_control:
     loop_var: virtualmachine

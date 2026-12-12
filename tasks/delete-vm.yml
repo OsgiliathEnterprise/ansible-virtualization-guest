@@ -33,6 +33,7 @@
     libvirt_vms:
       - state: absent
         name: "{{ virtualmachine.name }}"
+        boot_firmware: "{{ virtualmachine.boot_firmware | default(omit) }}"
 
 - name: Delete vm | stop vm
   community.libvirt.virt:

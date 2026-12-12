@@ -18,9 +18,25 @@
 - name: Gather persistent facts
   ansible.builtin.include_tasks: persistent-facts.yml
 
+- name: List existing libvirt domains on host
+  community.libvirt.virt:
+    command: list_vms
+  register: _existing_libvirt_domains
+  become: true
+
 - name: Vms to (re)create
   ansible.builtin.debug:
-    msg: "{{ virtualization_guest_boxes | selectattr('recreate_machine', 'defined') | selectattr('recreate_machine', 'equalto', True) | union(virtualization_guest_boxes | rejectattr('name', 'in', ansible_virtualization_guest_facts_configured_vm.msg)) }}"
+    msg: >-
+      {{
+        (virtualization_guest_boxes
+          | selectattr('recreate_machine', 'defined')
+          | selectattr('recreate_machine', 'equalto', True))
+        | union(
+            virtualization_guest_boxes
+            | rejectattr('name', 'in', ansible_virtualization_guest_facts_configured_vm.msg)
+            | rejectattr('name', 'in', (_existing_libvirt_domains.list_vms | default([])))
+          )
+      }}
   register: vmstocreate
 
 - name: Prepare vm setup
@@ -32,11 +48,45 @@
   loop_control:
     loop_var: virtualmachine
 
-- name: Vm | restart libvirtd
+- name: Reconcile resource sharing on existing VMs
+  ansible.builtin.include_role:
+    name: tcharl.ansible_libvirt_vm
+  vars:
+    ansible_become: yes
+    _existing_configured_vms: >-
+      {{
+        virtualization_guest_boxes
+        | rejectattr('name', 'in', (vmstocreate.msg | map(attribute='name') | list))
+      }}
+    libvirt_vms: >-
+      {%- set reconciled = [] -%}
+      {%- for vm_item in _existing_configured_vms -%}
+      {%-   set _ = reconciled.append(vm_item | combine({
+              'state': 'present',
+              'reconcile_existing': true,
+              'volumes': [],
+              'interfaces': []
+            })) -%}
+      {%- endfor -%}
+      {{ reconciled }}
+  when:
+    - (virtualization_guest_boxes | rejectattr('name', 'in', (vmstocreate.msg | map(attribute='name') | list)) | list | length) > 0
+
+- name: Gather service facts before restarting libvirt daemon
+  ansible.builtin.service_facts:
+  when: (vmstocreate.msg | length) > 0
+
+- name: Vm | restart libvirt daemon after new VM creation
   ansible.builtin.service:
-    name: libvirtd
+    name: >-
+      {{
+        'virtqemud'
+        if ((ansible_facts.services['virtqemud.socket'].state | default('') == 'running') or
+            (ansible_facts.services['virtqemud.service'].state | default('') == 'running'))
+        else 'libvirtd'
+      }}
     state: restarted
-  changed_when: false
+  when: (vmstocreate.msg | length) > 0
   become: true
 
 - name: Post creation actions

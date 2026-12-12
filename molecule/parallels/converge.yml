@@ -1,0 +1,58 @@
+---
+- name: Converge
+  hosts: all
+  vars:
+    manage_lvm: true
+    lvm_groups:
+      - vgname: non-persistent
+        disks:
+          - /dev/sdb
+        create: true
+        lvmetanames: []
+    libvirt_host_require_vt: false
+    libvirt_host_enable_efi_support: true
+    virtualization_guest_boxes:
+      - name: fedoraGuestVM
+        url: >-
+          {{
+            'https://download.fedoraproject.org/pub/fedora/linux/releases/43/Cloud/aarch64/images/Fedora-Cloud-Base-Vagrant-libvirt-43-1.6.aarch64.vagrant.libvirt.box'
+            if ansible_facts.architecture == 'aarch64'
+            else 'https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Vagrant-libvirt-44-1.7.x86_64.vagrant.libvirt.box'
+          }}
+        memory_mb: 2048
+        vcpus: 2
+        boot_firmware: "{{ 'efi' if ansible_facts.architecture == 'aarch64' else 'bios' }}"
+        ssh_port_on_host: 6752
+        recreate_machine: false
+        ansible_groups:
+          - directory
+          - openid
+        interfaces:
+          - network: default
+    libvirt_host_pools:
+      - name: default
+        type: dir
+        path: /var/lib/libvirt/images
+        mode: 751
+        owner: qemu
+        group: qemu
+      - name: libvirt_vg
+        type: lvm2
+        source: non-persistent
+    libvirt_host_networks:
+      - name: default
+        mode: nat
+        bridge: virbr0
+        ip: 192.168.122.1
+        netmask: 255.255.255.0
+        dhcp_start: 192.168.122.100
+        dhcp_end: 192.168.122.200
+        zone: libvirt
+  roles:
+    - role: tcharl.ansible_virtualization_guest
+  tasks:
+    - name: Restart libvirtd to ensure firewalld NAT hook is active
+      ansible.builtin.service:
+        name: libvirtd
+        state: restarted
+      become: true

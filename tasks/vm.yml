@@ -20,21 +20,22 @@
   vars:
     ansible_become: yes
     libvirt_vms:
-      - state: present
-        name: "{{ virtualmachine.name }}"
-        memory_mb: "{{ virtualmachine.memory_mb }}"
-        vcpus: "{{ virtualmachine.vcpus }}"
-        ssh_port_on_host: "{{ virtualmachine.ssh_port_on_host | default(22) | int }}" # same as the one in molecule.yml
-        ansible_groups: "{{ virtualmachine.ansible_groups | default(omit) }}"
-        enable_guest_virtio: True
-        volumes:
-          - name: "{{ virtualmachine.name }}.img"
-            device: 'disk'
-            type: 'file'
-            capacity: "{{ virtualmachine.size | default(ansible_virtualization_guest_min_image_size) }}"
-            format: 'qcow2'
-            target: "{{ ansible_virtualization_guest_vm_image_target }}"
-        interfaces: "{{ interfaces_and_bridges.msg if (interfaces_and_bridges.msg | type_debug == 'list') else (interfaces_and_bridges.msg | from_json) }}"
+      - "{{ virtualmachine | combine({
+          'state': 'present',
+          'ssh_port_on_host': (virtualmachine.ssh_port_on_host | default(22) | int),
+          'enable_guest_virtio': (virtualmachine.enable_guest_virtio | default(True)),
+          'volumes': virtualmachine.volumes | default([
+            {
+              'name': virtualmachine.name ~ '.img',
+              'device': 'disk',
+              'type': 'file',
+              'capacity': (virtualmachine.size | default(ansible_virtualization_guest_min_image_size)),
+              'format': 'qcow2',
+              'target': (virtualmachine.image_target | default(ansible_virtualization_guest_vm_image_target))
+            }
+          ]),
+          'interfaces': (interfaces_and_bridges.msg if (interfaces_and_bridges.msg | type_debug == 'list') else (interfaces_and_bridges.msg | from_json))
+        }) }}"
 
 - name: Vm | vm xml
   community.libvirt.virt:

@@ -38,6 +38,8 @@ Also, your should reference some remotely hosted libvirt compliant boxes
           - directory
           - openid
         size: 3GB # Optionnal
+        # Any tcharl.ansible_libvirt_vm attribute (current_memory_mb, cpu_shares,
+        # vcpu_scheduler, memballoon_*, iothreads, etc.) is forwarded automatically.
         interfaces:
           - network: default
       - name: fedoraGuestVM2

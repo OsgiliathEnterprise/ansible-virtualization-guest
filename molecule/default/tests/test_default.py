@@ -60,6 +60,22 @@ def test_virtbridge_in_firewall_libvirt_zone(host):
         cmd = host.run(command)
         assert '1' in cmd.stdout
 
+
+def test_vm_resource_sharing_xml(host):
+    with host.sudo():
+        xml_cmd = host.run("virsh dumpxml fedoraGuestVM")
+        assert xml_cmd.rc == 0
+        xml = xml_cmd.stdout
+        assert "mode='ondemand'" in xml or 'mode="ondemand"' in xml
+        assert "<shares>512</shares>" in xml
+        assert "autodeflate='on'" in xml or 'autodeflate="on"' in xml
+        assert (
+            "freePageReporting='on'" in xml
+            or 'freePageReporting="on"' in xml
+        )
+        assert "discard='unmap'" in xml or 'discard="unmap"' in xml
+        assert "dev='vda'" in xml or 'dev="vda"' in xml
+
 # TODO fix def test_ifconfig_nat_forward_rule_is_configured(host):
 #    testcommand = "iptables -L FORWARD -n -v"
 #    with host.sudo():

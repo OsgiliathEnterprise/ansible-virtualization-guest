@@ -1,9 +1,18 @@
 ---
 
+- name: Handler | gather service facts for libvirt refresh
+  ansible.builtin.service_facts:
+  listen: ansible-virtualization-guest | refresh libvirtd
+
 - name: Handler | reboot libvirtd # bug in firewalld
   ansible.builtin.service:
-    name: libvirtd
+    name: >-
+      {{
+        'virtqemud'
+        if ((ansible_facts.services['virtqemud.socket'].state | default('') == 'running') or
+            (ansible_facts.services['virtqemud.service'].state | default('') == 'running'))
+        else 'libvirtd'
+      }}
     state: restarted
-  changed_when: false
   listen: ansible-virtualization-guest | refresh libvirtd
   become: true
