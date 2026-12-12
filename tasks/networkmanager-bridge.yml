@@ -48,6 +48,7 @@
   community.general.nmcli:
     type: bridge
     conn_name: "bridge-{{ nic.source.dev }}"
+    zone: "{{ ansible_virtualization_guest_network_host_zone }}"
     # gw4: "{{ gw_addr.msg }}"
     # ip4:
     # - "{{ vm_range.msg }}"
@@ -112,11 +113,6 @@
   changed_when: false
   become: true
 
-- name: NetworkManager_BRIDGE | Set promic mode
-  ansible.builtin.command: "ip link set bridge-{{ nic.source.dev }} promisc on"
-  changed_when: false
-  become: true
-
 # Masquerade mess up with bgp routing on the bridge: disabling it
 - name: NetworkManager_BRIDGE | configure firewalld to accept bridge
   ansible.builtin.include_role:
@@ -125,6 +121,5 @@
     firewalld_zones:
       - name: "{{ ansible_virtualization_guest_network_host_zone }}"
         nics:
-          - "port-{{ nic.source.dev }}"
           - "bridge-{{ nic.source.dev }}"
         masquerade: false
