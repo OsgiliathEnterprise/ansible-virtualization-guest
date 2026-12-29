@@ -23,7 +23,7 @@ driver:
   provider:
     name: virtualbox
 platforms:
-  - name: Fedora-Molecule-Virtualization-Guest-VB
+  - name: vguest-twovms.${MOLECULE_DOMAIN:-vguest.test}
     box: ${TESTBOX:-fedora/39-cloud-base}
     provider_options:
       cpus: 8
