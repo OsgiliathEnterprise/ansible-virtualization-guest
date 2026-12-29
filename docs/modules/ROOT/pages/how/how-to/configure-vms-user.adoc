@@ -1,0 +1,77 @@
+= Provision & Configure Platform Virtual Machines
+:page-persona: user
+:description: End-user guide to provision the platform virtual machines on the hypervisor and configure fleet services across bridged VMs from your workstation.
+:keywords: provision osgiliath vms, configure virtual machines ansible, ssh proxyjump vm, osgiliath-provision.yml
+
+[.lead]
+This guide shows how to provision and configure the platform's virtual machines from your client workstation across Phase 1 (`osgiliath-provision.yml`) and Phase 2 (`osgiliath-configure.yml`).
+
+== Prerequisites
+
+* The platform repository is cloned with submodules (see xref:platform::how/tutorial/first-platform-deployment-user.adoc[First deployment of the platform], Step 1).
+* You can edit `~/.ssh/config` on your client workstation.
+
+== Steps
+
+=== 1. Provision the VMs (Phase 1)
+
+Phase 1 installs and configures the libvirt hypervisor, dedicated LVM storage, and host container runtime, then downloads Fedora Cloud boxes and boots the platform virtual machines.
+
+. Tweak the `ansible/inventories/provision-vms` inventory (`hosts` and `group_vars/vmhost/vars.yml`) to match your environment.
+. Configure SSH access from your client workstation to your hypervisor host by editing `~/.ssh/config`:
++
+[source,sshconfig]
+----
+Host host
+    HostName host.osgiliath.net
+    User <your-user>
+    IdentityFile ~/.ssh/id_osgiliath
+    ForwardX11Trusted yes
+    ForwardX11 yes
+    AddKeysToAgent yes
+    UseKeychain yes
+----
+. Trigger the Phase-1 provisioning playbook from `ansible/`:
++
+[source,bash]
+----
+ansible-playbook -i inventories/provision-vms osgiliath-provision.yml --vault-password-file .vault_pass.txt -K
+----
+
+include::partial$vm-inventory-and-virsh-mechanics.adoc[]
+
+=== 2. Prepare Bridged Network Addressing Before Phase 2
+
+When running the Kubernetes and FreeIPA cluster roles, guest VMs attach to the host network bridge (`type: bridge`). Before running Phase 2:
+
+. Configure your LAN router to assign static DHCP IP leases to your FreeIPA (`idm`), control-plane (`master`), and worker (`node1`, `node2`, …) VM MAC addresses.
+. Add connections to the bridged VMs in `/etc/hosts` (prior to internal DNS), `~/.ssh/config`, and `ansible/inventories/configure-vms/hosts`.
+
+=== 3. Configure the VMs (Phase 2)
+
+Phase 2 configures the full software stack inside the running VMs: FreeIPA/Kerberos, internal DNS, NFS servers/clients, Kubernetes, CNI plugins, `cert-manager`, and Istio.
+
+. Tweak the `ansible/inventories/configure-vms` inventory to match your environment.
+. Configure SSH `ProxyJump` passthrough from your client workstation to your VMs in `~/.ssh/config`:
++
+[source,sshconfig]
+----
+Host node
+    HostName node1.internal.osgiliath.net # ensure this hostname resolves on your jump host
+    ProxyJump host
+    ForwardAgent yes
+    User <your-user>
+    IdentityFile ~/.ssh/id_osgiliath
+----
+. Trigger the Phase-2 configuration playbook from `ansible/`:
++
+[source,bash]
+----
+ansible-playbook -i inventories/configure-vms osgiliath-configure.yml --vault-password-file .vault_pass.txt -K
+----
+
+== Verification
+
+* On `host`, `sudo virsh list --all` shows all expected guest VMs (`idm`, `master`, `node1`, `node2`, …) in the `running` state.
+* You can SSH to your jump/hypervisor host (`ssh host`) and from there, via `ProxyJump`, to each VM (for example `ssh node1.internal.osgiliath.net`).
+* FreeIPA/Kerberos, NFS mounts, Kubernetes, and CNI plugins are active across the VMs. For Day-2 VM resets or in-place tuning, see xref:how/how-to/manage-vms-admin.adoc[Wipe, Reset & Reconcile Virtual Machines].

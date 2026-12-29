@@ -1,0 +1,46 @@
+= Guest VM Provisioning (`tcharl.ansible_virtualization_guest`)
+:description: Declarative Vagrant/Packer box unpacking, libvirt guest VM creation, SSH key bootstrap, bridge/NAT networking, and non-destructive VM reconciliation.
+:keywords: ansible libvirt guest vm, vagrant cloud box kvm, virtualization_guest_boxes, virsh reset vm, tcharl.ansible_virtualization_guest
+
+[.lead]
+include::partial$pitch.adoc[]
+
+== Why — Value & Lifecycle Position
+
+* **Zero-Vagrantfile production KVM guests (`1.6` after `1.5`):** Consumes standard `.vagrant.libvirt.box` artifacts directly from Fedora Cloud or Packer without running Vagrant in production, immediately stripping the insecure default `vagrant` user and key on first boot.
+* **Safe Day-2 tuning (`recreate_machine: false`):** Persists created VM state in `/etc/ansible/facts.d/ansible_virtualization_guest.fact` and reconciles memory ballooning, CPU shares, and IOThreads non-destructively in place without wiping disks, MAC addresses, or EFI NVRAM.
+* Rationale: xref:why/explanation/declarative-box-lifecycle.adoc[Declarative Box Hydration & Non-Destructive Reconciliation].
+
+== What — Illustrated Architecture
+
+image::architecture.svg[tcharl.ansible_virtualization_guest box hydration and reconciliation pipeline]
+
+`tcharl.ansible_virtualization_guest` wraps `tcharl.ansible_libvirt_vm` (extended from `stackhpc.libvirt-vm`), automating box extraction to `/var/lib/libvirt/images`, NetworkManager bridge (`bridge-<nic>`) or `firewalld` NAT port-forwarding setup, first-boot SSH key replacement, and live XML domain reconciliation. See xref:what/explanation/guest-hydration-and-networking-architecture.adoc[Box Unarchiving, SSH Hardening & Guest Networking Architecture].
+
+== How — Quick Usage & Configuration
+
+[source,yaml]
+----
+virtualization_guest_boxes:
+  - name: 'master.internal.osgiliath.net'
+    url: "{{ fedora_cloud_box_url }}"
+    memory_mb: 4096
+    current_memory_mb: 4096
+    vcpus: 2
+    cpu_shares: 512
+    iothreads: 1
+    memory_allocation_mode: ondemand
+    memory_sharepages: true
+    memballoon_autodeflate: true
+    memballoon_free_page_reporting: true
+    recreate_machine: false
+    interfaces:
+      - type: bridge
+        source:
+          dev: enp5s0
+----
+
+* User guide (provision & configure VMs): xref:how/how-to/configure-vms-user.adoc[Provision and configure the virtual machines]
+* Operator runbook (wipe, reset & reconcile VMs): xref:how/how-to/manage-vms-admin.adoc[Manage, wipe, and reconcile virtual machines]
+* Variables: xref:how/reference/role-variables.adoc[Role variables reference]
+* Full index: xref:toc.adoc[Fragment Table of Contents]

@@ -1,0 +1,49 @@
+= Role Variables Reference (`tcharl.ansible_virtualization_guest`)
+:description: Default configuration variables for tcharl.ansible_virtualization_guest extracted from defaults/main.yml and virtualization_guest_boxes attributes.
+
+[.lead]
+Top-level default variables defined in `ansible/roles/tcharl.ansible_virtualization_guest/defaults/main.yml`, alongside the `virtualization_guest_boxes` inventory list.
+
+// BEGIN AUTO-GENERATED: variables:tcharl.ansible_virtualization_guest -- do not edit between markers
+[cols="2,2,3",options="header"]
+|===
+|Variable |Default |Comment
+
+|`ansible_virtualization_guest_network_host_zone` |`public` |-
+|`ansible_virtualization_guest_network_default_nic` |`virbr0` |-
+|`ansible_virtualization_guest_network_host_ipversion` |`ipv4` |-
+|`ansible_virtualization_guest_vm_admin` |`root` |-
+|`ansible_virtualization_guest_ssh_port` |`22` |-
+|`ansible_virtualization_guest_current_user_home_prefix` |`/home` |-
+|`ansible_virtualization_guest_vm_user` |`vagrant` |-
+|`ansible_virtualization_guest_service_name` |`libvirt` |-
+|`ansible_virtualization_guest_service_name_tls` |`libvirt-tls` |-
+|`ansible_sysctl_config_path` |`/etc/sysctl.d/` |-
+|`ansible_vagrant_key_url` |`https://raw.githubusercontent.com/hashicorp/vagrant/main/keys/vagrant.key.rsa` |-
+|`ansible_virtualization_guest_min_image_size` |`"3GB"` |Minimum root disk capacity when virtualmachine.size is not specified.
+|`ansible_virtualization_guest_vm_image_target` |`"vda"` |Target block device for the VM root disk (virtio-blk vda avoids IDE emulation CPU overhead and supports TRIM).
+|`libvirt_volume_default_images_path` |`'/var/lib/libvirt/images'` |above should be the same as ansible_libvirt_vm
+|===
+// END AUTO-GENERATED
+
+== `virtualization_guest_boxes` Item Attributes
+
+[cols="2,1,4",options="header"]
+|===
+|Attribute |Required |Description
+
+|`name` |Yes |Libvirt domain name and `<name>.img` filename (e.g. `master.internal.osgiliath.net`).
+|`url` |For new VMs |HTTP/HTTPS URL of a `.vagrant.libvirt.box` archive unpacked into `libvirt_volume_default_images_path`.
+|`memory_mb` |Yes |Maximum guest memory ceiling in MiB.
+|`current_memory_mb` |No |Initial balloon target in MiB (defaults to `memory_mb`).
+|`vcpus` |Yes |Number of virtual CPUs allocated to the guest.
+|`recreate_machine` |Yes |When `true`, destroys and recreates the VM; when `false`, preserves existing VMs and reconciles XML tunables in place.
+|`interfaces` |Yes |List of NIC definitions: either `network: default` (NAT on `virbr0`) or `type: bridge` with `source.dev: <host-nic>` (`bridge-<host-nic>`).
+|`ssh_port_on_host` |No |Host TCP port forwarded via `firewalld` to guest port `22` for NATed VMs.
+|`size` |No |Target `qcow2` root disk capacity (defaults to `ansible_virtualization_guest_min_image_size`, `"3GB"`).
+|`boot_firmware` |No |Guest firmware mode (`bios` or `efi`).
+|`cpu_shares` / `iothreads` |No |Forwarded `<cputune>` shares (e.g. `512`) and dedicated `virtio-blk` IOThread count (`1`).
+|`memory_allocation_mode` |No |Set `ondemand` for sparse host RAM allocation.
+|`memory_sharepages` |No |Set `true` to allow host KSM page deduplication across guests.
+|`memballoon_autodeflate` / `memballoon_free_page_reporting` |No |Enable automatic OOM deflation and guest free-page reporting back to the host.
+|===

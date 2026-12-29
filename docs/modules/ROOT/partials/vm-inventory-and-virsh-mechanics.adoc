@@ -1,0 +1,17 @@
+.`virtualization_guest_boxes` State, Disk Layout & `virsh` Inspection Mechanics
+****
+`tcharl.ansible_virtualization_guest` translates each entry in `virtualization_guest_boxes` (`ansible/inventories/provision-vms/group_vars/vmhost/vars.yml`) into three persistent artifacts on the hypervisor (`host`):
+
+* **Backing `qcow2` disk image:** Unpacked into `/var/lib/libvirt/images/<vm-name>.img` (`libvirt_volume_default_images_path`) and attached as `virtio-blk` target `vda` with TRIM/unmap enabled.
+* **Libvirt domain & network state:** Managed via `virsh` (`virtqemud` / `libvirtd`) attached either to a NetworkManager host bridge (`bridge-<nic>`, e.g. `bridge-enp5s0`) or the `default` NAT network (`virbr0` with optional `firewalld` `ssh_port_on_host` DNAT).
+* **Idempotence guard fact:** Recorded in `/etc/ansible/facts.d/ansible_virtualization_guest.fact` so VMs with `recreate_machine: false` are never destructively overwritten on subsequent `osgiliath-provision.yml` runs, while still reconciling CPU/memory resource-sharing flags in place.
+
+Use `virsh` on `host` to inspect live domain states, guest NIC/MAC bindings, and DHCP reservations:
+
+[source,bash]
+----
+sudo virsh list --all
+sudo virsh domiflist <guest-hostname>
+sudo virsh net-dumpxml default
+----
+****

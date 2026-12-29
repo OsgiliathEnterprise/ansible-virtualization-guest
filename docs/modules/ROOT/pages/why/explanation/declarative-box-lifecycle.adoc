@@ -1,0 +1,12 @@
+= Declarative Box Hydration & Non-Destructive Reconciliation
+:description: Why Osgiliath provisions fleet VMs from immutable Vagrant/Packer boxes with automatic SSH credential swap and non-destructive Day-2 XML reconciliation.
+:keywords: declarative libvirt vm, vagrant box without vagrant, non-destructive vm reconciliation, tcharl.ansible_virtualization_guest
+
+[.lead]
+After xref:virtualization::index.adoc[`tcharl.ansible_virtualization` (`1.5`)] prepares the hypervisor, `tcharl.ansible_virtualization_guest` runs at Step `1.6` on `vmhost` to materialize the entire virtual fleet (`idm`, `master`, `node1`, `node2`, and optional appliance VMs) from a single declarative `virtualization_guest_boxes` list.
+
+== Why Not Vagrant CLI or Manual `virt-install`?
+
+* **Standard upstream box ecosystem without Vagrant runtime drift:** Vagrant Cloud and Osgiliath's Packer pipeline (`packer/`) publish tested `.vagrant.libvirt.box` tarballs containing `qcow2` disks. Unpacking those boxes directly into libvirt eliminates Ruby/Vagrant daemon dependencies on the production hypervisor.
+* **Immediate removal of insecure box credentials:** Public Vagrant boxes ship with a well-known insecure RSA key and `vagrant` user. During initial hydration, `tcharl.ansible_virtualization_guest` connects once using `vm_ssh_key_url` (or `ansible_vagrant_key_url`), creates the operator's sudo user with their own `~/.ssh/authorized_keys`, deletes the `vagrant` account, expires `root`'s password, and deletes the temporary bootstrap key from the host.
+* **Safe Day-2 lifecycle (`recreate_machine: false`):** Re-running `osgiliath-provision.yml` must never accidentally wipe a live FreeIPA server or Kubernetes control plane. Tracking provisioned guests in `/etc/ansible/facts.d/ansible_virtualization_guest.fact` and passing `reconcile_existing: true` to `tcharl.ansible_libvirt_vm` lets operators tune vCPU shares, IOThreads, and memory ballooning in place while preserving disk data, MAC addresses, UUIDs, and UEFI NVRAM.

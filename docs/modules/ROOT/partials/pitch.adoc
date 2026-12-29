@@ -1,0 +1,1 @@
+**Declaratively downloads Fedora Cloud / Vagrant libvirt boxes, boots guest VMs (`idm`, `master`, `node1`, `node2`, …) on `vmhost`, replaces default `vagrant` SSH credentials with the operator's SSH key, and reconciles `virtio` resource-sharing settings in place (`tcharl.ansible_virtualization_guest`)** at Step `1.6` of bare-metal provisioning.

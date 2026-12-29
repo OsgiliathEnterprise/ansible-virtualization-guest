@@ -1,0 +1,11 @@
+name: virtualization-guest
+title: Guest VM Provisioning
+version: ~
+nav:
+  - modules/ROOT/nav.adoc
+asciidoc:
+  attributes:
+    page-story-phase: provision
+    page-story-order: '15'
+    page-story-step: '1.6'
+    page-role-name: tcharl.ansible_virtualization_guest

@@ -1,0 +1,99 @@
+= Wipe, Reset & Reconcile Virtual Machines
+:page-persona: admin
+:description: Operator runbook to wipe and reset libvirt guest VMs cleanly, persist virsh DHCP leases, and reconcile elastic resource-sharing settings in place.
+:keywords: virsh destroy undefine vm, reset ansible_virtualization_guest.fact, virsh net-update ip-dhcp-host, reconcile libvirt vms
+
+[.lead]
+This operator guide shows how to wipe and reset the platform's virtual machines back to a clean slate, make libvirt DHCP leases permanent across reboots, and reconcile resource-sharing tunables non-destructively on existing VMs. See xref:virtualization::why/explanation/elastic-hypervisor-resource-sharing.adoc[Elastic Host–Guest Resource Sharing] for hypervisor context.
+
+== Prerequisites
+
+* You have `sudo` access on the bare-metal hypervisor (`host`) running the VMs.
+* The libvirt virtualization stack is installed by Phase-1 provisioning (see xref:how/how-to/configure-vms-user.adoc[Provision & Configure Platform Virtual Machines]).
+
+include::partial$vm-inventory-and-virsh-mechanics.adoc[]
+
+== Steps
+
+=== 1. Wipe and Reset Guest VMs to a Blank Slate
+
+If a provisioning experiment leaves stale state or you rename a VM in `virtualization_guest_boxes`, complete all six cleanup steps on `host` to return to a clean baseline:
+
+. **Destroy and undefine the libvirt domains:**
++
+[source,bash]
+----
+sudo virsh list --all
+sudo virsh destroy <vm-name>
+sudo virsh undefine <vm-name>
+----
+. **Delete stale NAT DHCP host entries (when using `default` network):**
++
+[source,bash]
+----
+sudo virsh net-dumpxml default
+sudo virsh net-update default delete ip-dhcp-host "<host mac='<mac-address>' name='<vm-name>' ip='<ip-address>'/>" --live --config
+----
++
+TIP: For bulk edits, you can also run `sudo virsh net-edit default`, followed by `sudo virsh net-destroy default` and `sudo virsh net-start default`.
+. **Delete stale `firewalld` NAT port-redirection rules:**
++
+[source,bash]
+----
+sudo firewall-cmd --list-all --zone=public
+sudo firewall-cmd --zone=public --remove-rich-rule='rule family="ipv4" forward-port port="<host-port>" protocol="<protocol>" to-port="<dest-port>" to-addr="<vm-ip>"'
+sudo firewall-cmd --runtime-to-permanent
+----
+. **Delete the persistent Ansible guest fact file:**
++
+Default Vagrant box SSH keys are downloaded only during initial VM creation and then deleted once the VM is recorded as configured. To allow `tcharl.ansible_virtualization_guest` to recreate VMs from scratch, remove the persistent fact file:
++
+[source,bash]
+----
+sudo rm -f /etc/ansible/facts.d/ansible_virtualization_guest.fact
+----
+. **Delete unpacked disk images:**
++
+To force fresh extraction (for example when a base Fedora Cloud / Packer box image was updated), clear `/var/lib/libvirt/images` (or remove the target `<vm-name>.img` files):
++
+[source,bash]
+----
+sudo rm -rf /var/lib/libvirt/images/*
+----
+. **Clean up obsolete `/etc/hosts` entries:**
++
+Remove any outdated guest IP mappings from `/etc/hosts` on `host`.
+
+=== 2. Make Libvirt `default` Network DHCP Leases Permanent
+
+To guarantee that NAT guest DHCP reservations persist across hypervisor reboots (`sudo virsh net-dumpxml default`), query the guest's MAC address and write the reservation with both `--live` and `--config`:
+
+[source,bash]
+----
+sudo virsh domiflist <guest-hostname>
+sudo virsh net-update default add ip-dhcp-host '<host mac="<mac-address>" ip="<target-ip>"/>' --live --config
+----
+
+=== 3. Reconcile Resource-Sharing Settings In Place on Existing VMs
+
+Existing VMs listed in `virtualization_guest_boxes` with `recreate_machine: false` are reconciled non-destructively in place — preserving UUIDs, MAC addresses, PCI topology, EFI NVRAM, and disk images:
+
+[source,bash]
+----
+ansible-playbook -i inventories/provision-vms osgiliath-provision.yml --tags virtualization --vault-password-file .vault_pass.txt -K
+----
+
+Perform a graceful rolling restart (`sudo virsh shutdown <vm-name>` followed by `sudo virsh start <vm-name>`) so running QEMU processes pick up updated `<memoryBacking>`, `<cputune>`, and `freePageReporting` domain flags.
+
+== Verification
+
+Verify domain state, persistent DHCP XML entries, and active balloon/memory backing configuration on `host`:
+
+[source,bash]
+----
+sudo virsh list --all
+sudo virsh net-dumpxml default
+sudo virsh dumpxml <vm-name> | grep -E 'allocation|memballoon|shares|iothreads'
+----
+
+Confirm that expected domains report `running`, permanent DHCP `<host>` entries appear in `net-dumpxml default`, and reconciled domains include `mode='ondemand'`, `freePageReporting='on'`, and expected `<shares>`.

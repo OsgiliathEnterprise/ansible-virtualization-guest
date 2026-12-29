@@ -1,0 +1,24 @@
+= Box Unarchiving, SSH Hardening & Guest Networking Architecture
+:description: How tcharl.ansible_virtualization_guest unpacks qcow2 boxes, configures bridge or NAT interfaces, swaps SSH keys, and reconciles domain XML.
+:keywords: tcharl.ansible_virtualization_guest architecture, bridge-enp5s0 networkmanager, virtio-blk vda, ansible_virtualization_guest.fact
+
+[.lead]
+`tcharl.ansible_virtualization_guest` orchestrates the end-to-end guest lifecycle on `vmhost`, delegating libvirt XML generation to `tcharl.ansible_libvirt_vm` while managing box extraction, host bridges, NAT port forwards, SSH bootstrap, and persistent facts.
+
+image::architecture.svg[tcharl.ansible_virtualization_guest runtime architecture]
+
+== Execution Pipeline (`tasks/main.yml` & `tasks/vm.yml`)
+
+1. **Candidate selection & persistent facts (`persistent-facts.yml`):**
+   * Reads `/etc/ansible/facts.d/ansible_virtualization_guest.fact` and queries `community.libvirt.virt` (`list_vms`).
+   * Any VM marked `recreate_machine: true` is torn down first (`delete-vm.yml`). VMs absent from both persistent facts and live libvirt domains (plus `recreate_machine: true` entries) enter the creation loop (`vmstocreate`).
+2. **NetworkManager bridge & box extraction (`networkmanager-bridge.yml`, `unarchive-box.yml`):**
+   * When an interface uses `type: bridge` (e.g. `source.dev: enp5s0`), creates/ensures the host bridge `bridge-<dev>` (`bridge-enp5s0`) so guests attach directly to the LAN and receive router-assigned static DHCP leases.
+   * Downloads and extracts `box.img` from `virtualmachine.url` into `/var/lib/libvirt/images/<name>.img`, resizing to `virtualmachine.size` (minimum `ansible_virtualization_guest_min_image_size: 3GB`) and targeting `virtio-blk` device `vda` (`discard='unmap'`, `detect_zeroes='unmap'`).
+3. **Domain definition & elastic resource flags (`tcharl.ansible_libvirt_vm`):**
+   * Forwards `memory_mb`, `current_memory_mb`, `vcpus`, `cpu_shares` (`512`), `iothreads` (`1`), `memory_allocation_mode: ondemand`, `memory_sharepages: true`, `memballoon_autodeflate: true`, `memballoon_free_page_reporting: true`, `boot_firmware` (`bios`/`efi`), and `migrate_ide_to_virtio`.
+4. **NAT port forwarding & first-boot SSH swap (`network-nat.yml`, `host-port-forward.yml`, `guest-ssh.yml`):**
+   * For NAT interfaces (`network: default` on `virbr0`), registers DHCP leases and configures `firewalld` rich port-forwarding rules (`ssh_port_on_host` → guest `:22`).
+   * Connects to the fresh guest once with the box key, provisions the operator account in `wheel` (`NOPASSWD:ALL`) with the host operator's `authorized_keys`, removes `vagrant`, and deletes the temporary box private key from the host.
+5. **Non-destructive reconciliation of existing VMs:**
+   * Existing VMs (`recreate_machine: false`) are passed to `tcharl.ansible_libvirt_vm` with `reconcile_existing: true` so domain XML updates (`<memoryBacking>`, `<cputune>`, `<memballoon>`) apply cleanly on the next graceful guest restart without touching volumes or NICs.
