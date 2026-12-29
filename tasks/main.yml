@@ -6,8 +6,8 @@
 - name: Create default tree and variables
   ansible.builtin.include_tasks: ansible-user-directories.yml
 
-- name: Import required packages
-  ansible.builtin.import_tasks: packages.yml
+- name: Prerequisites
+  ansible.builtin.import_tasks: prerequisites.yml
 
 - name: Delete vms which should be recreated
   ansible.builtin.include_tasks: delete-vm.yml

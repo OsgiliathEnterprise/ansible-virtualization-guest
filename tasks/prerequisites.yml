@@ -1,0 +1,55 @@
+---
+
+- name: Prereq | install prerequisite packages
+  ansible.builtin.package:
+    name:
+      - cronie-anacron
+      - expect
+    state: present
+  become: true
+
+- name: Prereq | configure host bridge netfilter when bridged guest NICs are selected
+  when: >-
+    (virtualization_guest_boxes | default([])
+     | selectattr('interfaces', 'defined')
+     | map(attribute='interfaces')
+     | select
+     | flatten
+     | selectattr('type', 'defined')
+     | selectattr('type', 'equalto', 'bridge')
+     | list
+     | length) > 0
+  block:
+    - name: Prereq | activate br_netfilter kernel module
+      community.general.modprobe:
+        name: br_netfilter
+        state: present
+        persistent: present
+      become: true
+
+    - name: Prereq | activate bridge-nf-call-iptables
+      ansible.posix.sysctl:
+        name: net.bridge.bridge-nf-call-iptables
+        value: '1'
+        sysctl_set: true
+        state: present
+        reload: true
+      become: true
+
+    - name: Prereq | activate bridge-nf-call-ip6tables
+      ansible.posix.sysctl:
+        name: net.bridge.bridge-nf-call-ip6tables
+        value: '1'
+        sysctl_set: true
+        state: present
+        reload: true
+      become: true
+
+    - name: Prereq | set bridge-nf-call-arptables
+      ansible.posix.sysctl:
+        name: net.bridge.bridge-nf-call-arptables
+        value: '0'
+        sysctl_set: true
+        state: present
+        reload: true
+      become: true
